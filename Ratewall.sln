@@ -1,0 +1,46 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36109.1
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{8F31A5E4-2D8C-4B8E-9A71-1C5E9F0A1001}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{8F31A5E4-2D8C-4B8E-9A71-1C5E9F0A1002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ratewall.Core", "src\Ratewall.Core\Ratewall.Core.csproj", "{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C01}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ratewall.Platform.Windows", "src\Ratewall.Platform.Windows\Ratewall.Platform.Windows.csproj", "{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C03}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ratewall.App", "src\Ratewall.App\Ratewall.App.csproj", "{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C04}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ratewall.Tests", "tests\Ratewall.Tests\Ratewall.Tests.csproj", "{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C02}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C01}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C01}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C01}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C03}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C03}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C03}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C03}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C04}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C04}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C04}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C04}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C02}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C02}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C02}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C02}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C01} = {8F31A5E4-2D8C-4B8E-9A71-1C5E9F0A1001}
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C03} = {8F31A5E4-2D8C-4B8E-9A71-1C5E9F0A1001}
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C04} = {8F31A5E4-2D8C-4B8E-9A71-1C5E9F0A1001}
+		{B4C7D2E1-6F3A-4A5B-8C9D-0E1F2A3B4C02} = {8F31A5E4-2D8C-4B8E-9A71-1C5E9F0A1002}
+	EndGlobalSection
+EndGlobal

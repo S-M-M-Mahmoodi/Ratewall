@@ -1,0 +1,29 @@
+## .NET / Visual Studio
+bin/
+obj/
+artifacts/
+.vs/
+*.user
+*.suo
+*.cache
+TestResults/
+
+## Archives & Optional User-Supplied WinDivert Binaries
+*.zip
+WinDivert.dll
+WinDivert32.sys
+WinDivert64.sys
+WinDivert*.cat
+WinDivert*.lib
+WinDivert*.exp
+WinDivert-*/
+
+## Local runtime artifacts
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.log.*
+
+## Local personal notes
+CHANGELOG.md
