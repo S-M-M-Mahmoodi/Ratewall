@@ -22,6 +22,27 @@ Pre-built binaries are available on the [Releases page (`v1.0.0`)](https://githu
 
 ---
 
+## Screenshots
+
+*(Captured using an isolated demo dataset — no real IPs or user data.)*
+
+### Dashboard
+![Ratewall Dashboard](docs/screenshots/dashboard.png)
+
+### Apps (Per-App Policies & Session Traffic)
+![Ratewall Apps](docs/screenshots/apps.png)
+
+### Connections Inspector
+![Ratewall Connections](docs/screenshots/connections.png)
+
+### Firewall Rule Builder (IPv4 + IPv6)
+![Ratewall Firewall](docs/screenshots/firewall.png)
+
+### Limiter & QoS (Editable Global Presets)
+![Ratewall Limiter and QoS](docs/screenshots/limiter.png)
+
+---
+
 ## Core Pages & Features
 
 - **Dashboard**: Live Download/Upload bandwidth graph (`1m` / `5m` / `1h` / `24h`), physical adapter anti-double-counting, active sockets count, peak speed, and session volume.
