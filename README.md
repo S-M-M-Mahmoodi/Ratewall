@@ -24,7 +24,6 @@ Pre-built binaries are available on the [Releases page (`v1.0.0`)](https://githu
 
 ## Screenshots
 
-*(Captured using an isolated demo dataset — no real IPs or user data.)*
 
 ### Dashboard
 ![Ratewall Dashboard](docs/screenshots/dashboard.png)
