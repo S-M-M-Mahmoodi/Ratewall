@@ -130,17 +130,6 @@ All diagnostic flags bypass the single-instance mutex so they can be run safely 
 
 ---
 
-## Creating a Clean Source Archive
-
-When sharing or submitting source code, exclude `bin/`, `obj/`, `artifacts/`, logs, databases, and optional `WinDivert*` binaries:
-
-```powershell
-# Preferred inside a Git repository:
-git archive --format=zip --output=Ratewall-source.zip HEAD
-```
-
----
-
 ## License
 
 - Ratewall source code: [MIT License](LICENSE) — `Copyright (c) 2026 S.M.M.MAHMOODI`
