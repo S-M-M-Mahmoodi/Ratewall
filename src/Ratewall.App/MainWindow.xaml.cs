@@ -95,6 +95,18 @@ public partial class MainWindow : Window
     private void OnAppsGridMouseLeave(object sender, System.Windows.Input.MouseEventArgs e) =>
         _vm.IsAppsPointerOver = false;
 
+    private void OnDashboardAppsGridMouseEnter(object sender, System.Windows.Input.MouseEventArgs e) =>
+        _vm.IsDashboardAppsPointerOver = true;
+
+    private void OnDashboardAppsGridMouseLeave(object sender, System.Windows.Input.MouseEventArgs e) =>
+        _vm.IsDashboardAppsPointerOver = false;
+
+    private void OnConnectionsGridMouseEnter(object sender, System.Windows.Input.MouseEventArgs e) =>
+        _vm.IsConnectionsPointerOver = true;
+
+    private void OnConnectionsGridMouseLeave(object sender, System.Windows.Input.MouseEventArgs e) =>
+        _vm.IsConnectionsPointerOver = false;
+
     private void OnAppAllowClick(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is AppRowViewModel row)

@@ -55,7 +55,7 @@ public partial class App : Application
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         SessionEnding += OnSessionEnding;
 
-        _logger.Info("App", $"Starting Ratewall v1.0.0 (args={string.Join(' ', e.Args)}).");
+        _logger.Info("App", $"Starting Ratewall v{Ratewall.Core.Updates.GitHubReleaseUpdater.ResolveAssemblyVersion()} (args={string.Join(' ', e.Args)}).");
 
         try
         {
@@ -160,9 +160,39 @@ public partial class App : Application
             return;
         }
 
-        _mainWindow.Show();
+        var startHidden = cli.StartMinimized && !cli.IsAnyDiagnosticRun;
+        if (startHidden)
+        {
+            _viewModel.IsWindowVisible = false;
+            _logger.Info("Startup", "Started minimized to System Tray (--minimized).");
+        }
+        else
+        {
+            _mainWindow.Show();
+        }
+
+        _viewModel.RequestRestartForUpdateCallback = () => Dispatcher.InvokeAsync(RequestExplicitExit);
         SyncMiniWidgetVisibility();
         _viewModel.Start();
+
+        if (!cli.IsAnyDiagnosticRun && _viewModel.CheckUpdatesOnStartup)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
+                    if (!_exiting && _viewModel is not null)
+                    {
+                        await _viewModel.CheckForUpdatesAsync(silent: true).ConfigureAwait(false);
+                    }
+                }
+                catch
+                {
+                    // Silent background check never interrupts startup.
+                }
+            });
+        }
 
         if (_showWindowSignal is not null)
         {

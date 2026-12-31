@@ -9,9 +9,9 @@ namespace Ratewall.Platform.Windows.Diagnostics;
 public interface IWindowsStartupManager
 {
     bool IsEnabled();
-    bool TrySetEnabled(bool enabled, string executablePath, out string? errorMessage);
+    bool TrySetEnabled(bool enabled, string executablePath, out string? errorMessage, bool startMinimized = false);
     bool IsElevatedTaskEnabled();
-    bool TrySetElevatedTaskEnabled(bool enabled, string executablePath, bool isElevated, out string? errorMessage);
+    bool TrySetElevatedTaskEnabled(bool enabled, string executablePath, bool isElevated, out string? errorMessage, bool startMinimized = false);
 }
 
 /// <summary>
@@ -25,6 +25,7 @@ public sealed class RegistryWindowsStartupManager : IWindowsStartupManager
     public const string RunRegistrySubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public const string ValueName = "Ratewall";
     public const string ElevatedTaskName = "Ratewall_AutoStart_Elevated";
+    public const string MinimizedArgument = "--minimized";
 
     public bool IsEnabled()
     {
@@ -39,7 +40,7 @@ public sealed class RegistryWindowsStartupManager : IWindowsStartupManager
         }
     }
 
-    public bool TrySetEnabled(bool enabled, string executablePath, out string? errorMessage)
+    public bool TrySetEnabled(bool enabled, string executablePath, out string? errorMessage, bool startMinimized = false)
     {
         errorMessage = null;
         if (enabled && string.IsNullOrWhiteSpace(executablePath))
@@ -60,7 +61,10 @@ public sealed class RegistryWindowsStartupManager : IWindowsStartupManager
             if (enabled)
             {
                 var fullPath = Path.GetFullPath(executablePath);
-                key.SetValue(ValueName, $"\"{fullPath}\"", RegistryValueKind.String);
+                var command = startMinimized
+                    ? $"\"{fullPath}\" {MinimizedArgument}"
+                    : $"\"{fullPath}\"";
+                key.SetValue(ValueName, command, RegistryValueKind.String);
             }
             else
             {
@@ -82,7 +86,7 @@ public sealed class RegistryWindowsStartupManager : IWindowsStartupManager
         return exitCode == 0;
     }
 
-    public bool TrySetElevatedTaskEnabled(bool enabled, string executablePath, bool isElevated, out string? errorMessage)
+    public bool TrySetElevatedTaskEnabled(bool enabled, string executablePath, bool isElevated, out string? errorMessage, bool startMinimized = false)
     {
         errorMessage = null;
         if (!isElevated)
@@ -129,7 +133,7 @@ public sealed class RegistryWindowsStartupManager : IWindowsStartupManager
             // Fall back to empty UserId if identity lookup fails.
         }
 
-        var xml = BuildElevatedTaskXml(fullPath, userId);
+        var xml = BuildElevatedTaskXml(fullPath, userId, startMinimized ? MinimizedArgument : null);
         var tempXmlPath = Path.Combine(Path.GetTempPath(), $"ratewall_task_{Guid.NewGuid():N}.xml");
         try
         {
@@ -169,12 +173,15 @@ public sealed class RegistryWindowsStartupManager : IWindowsStartupManager
         }
     }
 
-    public static string BuildElevatedTaskXml(string executablePath, string? userId = null)
+    public static string BuildElevatedTaskXml(string executablePath, string? userId = null, string? arguments = null)
     {
         var fullPath = Path.GetFullPath(executablePath);
         var workDir = Path.GetDirectoryName(fullPath) ?? string.Empty;
         var escapedExe = SecurityElement.Escape(fullPath) ?? fullPath;
         var escapedDir = SecurityElement.Escape(workDir) ?? workDir;
+        var argsElement = !string.IsNullOrWhiteSpace(arguments)
+            ? $"      <Arguments>{SecurityElement.Escape(arguments)}</Arguments>\r\n"
+            : string.Empty;
         var userElement = !string.IsNullOrWhiteSpace(userId)
             ? $"      <UserId>{SecurityElement.Escape(userId)}</UserId>\r\n"
             : string.Empty;
@@ -213,7 +220,7 @@ public sealed class RegistryWindowsStartupManager : IWindowsStartupManager
               <Actions Context="Author">
                 <Exec>
                   <Command>{escapedExe}</Command>
-                  <WorkingDirectory>{escapedDir}</WorkingDirectory>
+            {argsElement}      <WorkingDirectory>{escapedDir}</WorkingDirectory>
                 </Exec>
               </Actions>
             </Task>

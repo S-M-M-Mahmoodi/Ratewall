@@ -281,6 +281,39 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
+                <Border Visibility="{Binding ShowUpdateBanner, Converter={StaticResource BoolToVis}}"
+                        Background="{DynamicResource AllowSoftBrush}"
+                        BorderBrush="{DynamicResource AllowBadgeBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="20,7">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="{Binding UpdateInstallButtonText}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Command="{Binding InstallUpdateCommand}"
+                                    IsEnabled="{Binding CanInstallUpdate}"
+                                    Padding="12,4"
+                                    Margin="10,0,6,0" />
+                            <Button Content="Release Notes"
+                                    Style="{StaticResource RowButtonStyle}"
+                                    Command="{Binding OpenUpdateDetailsCommand}"
+                                    Margin="0,0,6,0" />
+                            <Button Content="Dismiss"
+                                    Style="{StaticResource RowButtonStyle}"
+                                    Command="{Binding DismissUpdateBannerCommand}" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding UpdateBannerTitle}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AllowBadgeBrush}" />
+                            <TextBlock Text="{Binding UpdateBannerSubtitle}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
             </StackPanel>
 
             <!-- PAGE CONTENT HOST -->
@@ -380,9 +413,23 @@
                             <Border Grid.Column="0" Style="{StaticResource CardStyle}">
                                 <StackPanel>
                                     <TextBlock Text="Top Active Applications" FontFamily="{DynamicResource DisplayFontFamily}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10" />
-                                    <DataGrid ItemsSource="{Binding TopActiveAppsPreview}" MaxHeight="220">
+                                    <DataGrid ItemsSource="{Binding TopActiveAppsPreview}"
+                                              MaxHeight="220"
+                                              MouseEnter="OnDashboardAppsGridMouseEnter"
+                                              MouseLeave="OnDashboardAppsGridMouseLeave">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="Application" Binding="{Binding ProcessName}" Width="1*" MinWidth="135" />
+                                            <DataGridTemplateColumn Header="Application" SortMemberPath="ProcessName" Width="1*" MinWidth="135">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="Transparent"
+                                                                ToolTip="{Binding AppPathTooltip}"
+                                                                ToolTipService.InitialShowDelay="200"
+                                                                ToolTipService.ShowDuration="15000">
+                                                            <TextBlock Text="{Binding ProcessName}" VerticalAlignment="Center" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
                                             <DataGridTextColumn Header="PID" Binding="{Binding PidSummary}" Width="86" />
                                             <DataGridTextColumn Header="Sockets" Binding="{Binding ActiveConnections}" Width="64" />
                                             <DataGridTextColumn Header="Speed" Binding="{Binding LiveSpeedText}" Width="1.25*" MinWidth="185" />
@@ -457,22 +504,27 @@
                                 <DataGridTemplateColumn Header="Application" Width="180">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0" />
-                                                <TextBlock Text="{Binding ProcessName}" FontWeight="SemiBold" ToolTip="{Binding ProxyTooltip}" />
-                                                <Border Visibility="{Binding IsProxyOrVpn, Converter={StaticResource BoolToVis}}"
-                                                        Background="{DynamicResource WarningSoftBrush}"
-                                                        CornerRadius="4" Padding="4,1" Margin="6,0,0,0"
-                                                        ToolTip="{Binding ProxyTooltip}">
-                                                    <TextBlock Text="VPN/PROXY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource WarningBadgeBrush}" />
-                                                </Border>
-                                                <Border Visibility="{Binding IsDistraction, Converter={StaticResource BoolToVis}}"
-                                                        Background="{DynamicResource BlockSoftBrush}"
-                                                        CornerRadius="4" Padding="4,1" Margin="4,0,0,0"
-                                                        ToolTip="Marked as Distraction app — blocked when Focus profile is active">
-                                                    <TextBlock Text="FOCUS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource BlockBadgeBrush}" />
-                                                </Border>
-                                            </StackPanel>
+                                            <Border Background="Transparent"
+                                                    ToolTip="{Binding AppPathTooltip}"
+                                                    ToolTipService.InitialShowDelay="200"
+                                                    ToolTipService.ShowDuration="15000">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0" />
+                                                    <TextBlock Text="{Binding ProcessName}" FontWeight="SemiBold" />
+                                                    <Border Visibility="{Binding IsProxyOrVpn, Converter={StaticResource BoolToVis}}"
+                                                            Background="{DynamicResource WarningSoftBrush}"
+                                                            CornerRadius="4" Padding="4,1" Margin="6,0,0,0"
+                                                            ToolTip="{Binding ProxyTooltip}">
+                                                        <TextBlock Text="VPN/PROXY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource WarningBadgeBrush}" />
+                                                    </Border>
+                                                    <Border Visibility="{Binding IsDistraction, Converter={StaticResource BoolToVis}}"
+                                                            Background="{DynamicResource BlockSoftBrush}"
+                                                            CornerRadius="4" Padding="4,1" Margin="4,0,0,0"
+                                                            ToolTip="Marked as Distraction app — blocked when Focus profile is active">
+                                                        <TextBlock Text="FOCUS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource BlockBadgeBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
@@ -670,12 +722,19 @@
                     </Border>
 
                     <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="0">
-                        <DataGrid ItemsSource="{Binding Connections}">
+                        <DataGrid ItemsSource="{Binding Connections}"
+                                  MouseEnter="OnConnectionsGridMouseEnter"
+                                  MouseLeave="OnConnectionsGridMouseLeave">
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Header="Process (PID)" SortMemberPath="AppLabel" Width="1.15*" MinWidth="165">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding AppLabel}" ToolTip="{Binding Entry.DisplayPath}" VerticalAlignment="Center" />
+                                            <Border Background="Transparent"
+                                                    ToolTip="{Binding AppPathTooltip}"
+                                                    ToolTipService.InitialShowDelay="200"
+                                                    ToolTipService.ShowDuration="15000">
+                                                <TextBlock Text="{Binding AppLabel}" VerticalAlignment="Center" />
+                                            </Border>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
@@ -1223,7 +1282,18 @@
                                     <TextBlock Text="Top Applications by Volume" FontFamily="{DynamicResource DisplayFontFamily}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10" />
                                     <DataGrid ItemsSource="{Binding HistoryTopApps}" MaxHeight="250">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="Application" Binding="{Binding AppName}" Width="1.3*" />
+                                            <DataGridTemplateColumn Header="Application" SortMemberPath="AppName" Width="1.3*">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="Transparent"
+                                                                ToolTip="{Binding AppPath}"
+                                                                ToolTipService.InitialShowDelay="200"
+                                                                ToolTipService.ShowDuration="15000">
+                                                            <TextBlock Text="{Binding AppName}" VerticalAlignment="Center" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
                                             <DataGridTextColumn Header="Downloaded" Binding="{Binding RxText}" Width="95" />
                                             <DataGridTextColumn Header="Uploaded" Binding="{Binding TxText}" Width="90" />
                                             <DataGridTextColumn Header="Total" Binding="{Binding TotalText}" Width="95" />
@@ -1351,6 +1421,8 @@
                                     <CheckBox Content="Minimize to System Tray on Close" Style="{StaticResource SwitchCheckBoxStyle}" IsChecked="{Binding MinimizeToTrayOnClose}" Margin="0,0,22,8" />
                                     <CheckBox Content="Start with Windows" Style="{StaticResource SwitchCheckBoxStyle}" IsChecked="{Binding StartWithWindows}" Margin="0,0,22,8" ToolTip="Automatically launch Ratewall in safe MONITORING ONLY mode when you sign in to Windows (HKCU Run key, no UAC prompt)." />
                                     <CheckBox Content="Start Elevated (Task Scheduler)" Style="{StaticResource SwitchCheckBoxStyle}" IsChecked="{Binding StartElevatedWithWindows}" Margin="0,0,22,8" ToolTip="Launch Ratewall as Administrator automatically on Windows sign-in via Task Scheduler (no UAC prompt, starts safely in MONITORING ONLY). Requires Admin once to enable/disable." />
+                                    <CheckBox Content="Start Minimized to Tray (on Startup)" Style="{StaticResource SwitchCheckBoxStyle}" IsChecked="{Binding StartMinimizedToTray}" Margin="0,0,22,8" ToolTip="When launching via Windows Startup (or with --minimized), stay hidden in the System Tray instead of opening the main window." />
+                                    <CheckBox Content="Check for Updates on Startup" Style="{StaticResource SwitchCheckBoxStyle}" IsChecked="{Binding CheckUpdatesOnStartup}" Margin="0,0,22,8" ToolTip="Silently check GitHub Releases for newer versions on startup (online check; never sends telemetry)." />
                                     <CheckBox Content="Remove Ratewall_* Rules on Exit" Style="{StaticResource SwitchCheckBoxStyle}" IsChecked="{Binding RemoveFirewallRulesOnExit}" Margin="0,0,22,8" />
                                     <CheckBox Content="Exempt Private LAN Subnets" Style="{StaticResource SwitchCheckBoxStyle}" IsChecked="{Binding ExemptLanTraffic}" Margin="0,0,22,8" />
                                     <CheckBox Content="Keep DNS in Strict / Panic" Style="{StaticResource SwitchCheckBoxStyle}" IsChecked="{Binding KeepDnsInStrictAndPanic}" Margin="0,0,22,8" />
@@ -1369,6 +1441,71 @@
                                     <TextBlock Text="Traffic Delta (MB):" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBox Width="72" HorizontalContentAlignment="Center" Text="{Binding QuotaSoftCheckDeltaMbText, UpdateSourceTrigger=PropertyChanged}" LostFocus="OnNumericInputLostFocus" ToolTip="Approximate in-memory quota check traffic trigger in MB (default 100 MB), whichever arrives first." />
                                 </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="GitHub Releases"
+                                                Style="{StaticResource RowButtonStyle}"
+                                                Command="{Binding OpenReleasePageCommand}"
+                                                Margin="0,0,8,0" />
+                                        <Button Content="Check for Updates"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Command="{Binding CheckForUpdatesCommand}"
+                                                Margin="0,0,8,0" />
+                                        <Button Content="{Binding UpdateInstallButtonText}"
+                                                Style="{StaticResource PrimaryButtonStyle}"
+                                                Visibility="{Binding HasUpdateAvailable, Converter={StaticResource BoolToVis}}"
+                                                Command="{Binding InstallUpdateCommand}"
+                                                IsEnabled="{Binding CanInstallUpdate}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="Software Updates (GitHub Releases)"
+                                                   FontFamily="{DynamicResource DisplayFontFamily}"
+                                                   FontSize="14.5"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                        <Border Background="{DynamicResource AccentSoftBrush}"
+                                                CornerRadius="4"
+                                                Padding="6,2"
+                                                Margin="10,0,0,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding CurrentVersionText}"
+                                                       FontFamily="{DynamicResource MonoFontFamily}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AccentPrimaryBrush}" />
+                                        </Border>
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock Text="{Binding UpdateStatusText}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding UpdateProgressText}"
+                                           Visibility="{Binding HasUpdateProgress, Converter={StaticResource BoolToVis}}"
+                                           FontFamily="{DynamicResource MonoFontFamily}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource InfoBadgeBrush}"
+                                           Margin="0,6,0,0"
+                                           TextWrapping="Wrap" />
+                                <TextBox Text="{Binding UpdateReleaseNotes, Mode=OneWay}"
+                                         Visibility="{Binding HasUpdateReleaseNotes, Converter={StaticResource BoolToVis}}"
+                                         IsReadOnly="True"
+                                         MaxHeight="140"
+                                         FontFamily="{DynamicResource MonoFontFamily}"
+                                         FontSize="11"
+                                         VerticalScrollBarVisibility="Auto"
+                                         TextWrapping="Wrap"
+                                         Margin="0,8,0,0" />
+                                <TextBlock Text="Downloads directly from official GitHub Releases (HTTPS + SHA-256 verified), backs up previous files to _backup_updates, preserves WinDivert.dll / WinDivert64.sys and all local rules/history, and restarts automatically."
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0" />
                             </StackPanel>
                         </Border>
 
@@ -1422,7 +1559,7 @@
                     Padding="20,0">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Right"
-                               Text="v1.0.0 · .NET 10 LTS · asInvoker"
+                               Text="{Binding CurrentVersionText, StringFormat='{}{0} · .NET 10 LTS · asInvoker'}"
                                FontFamily="{DynamicResource MonoFontFamily}"
                                FontSize="10.5"
                                Foreground="{DynamicResource TextMutedBrush}"

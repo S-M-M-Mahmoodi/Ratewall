@@ -4,19 +4,19 @@ A lightweight, local-first, native Windows desktop network monitor, firewall man
 
 Ratewall combines the live visibility of **GlassWire**, the connection inspection of **Sniffnet**, and the rule-based control of **Fort Firewall** — plus real per-app Download/Upload rate limiting — with **zero telemetry, zero accounts, and zero background cloud calls**.
 
-> **Network Usage Note:** During normal monitoring, firewall, and shaping operation Ratewall makes **no** outbound cloud requests. Two opt-in paths use the network only when explicitly invoked: **Reverse DNS** (disabled by default; uses OS DNS resolution when enabled) and the manual developer diagnostic flags **`--controlled-live-test`** / **`--full-live-test`** (which fetch test payloads from `example.com` and `speed.cloudflare.com`).
+> **Network Usage Note:** During normal monitoring, firewall, and shaping operation Ratewall makes **no** telemetry or cloud account requests. Optional/explicit network paths are: **Check for Updates on Startup** (enabled by default, toggleable in **Settings**; checks official `api.github.com/repos/S-M-M-Mahmoodi/Ratewall/releases/latest` over HTTPS with SHA-256 verification), **Reverse DNS** (disabled by default; uses OS DNS resolution when enabled), and manual developer diagnostic flags **`--controlled-live-test`** / **`--full-live-test`** (which fetch test payloads from `example.com` and `speed.cloudflare.com`).
 
 ---
 
 ## Download
 
-Pre-built binaries are available on the [Releases page (`v1.0.0`)](https://github.com/S-M-M-Mahmoodi/Ratewall/releases/tag/v1.0.0):
+Pre-built binaries are available on the [Releases page (`v1.1.0`)](https://github.com/S-M-M-Mahmoodi/Ratewall/releases/tag/v1.1.0):
 
 | Package | Approx. Size | .NET 10 Required? | WinDivert 2.2.2-A | Notes |
 | :--- | :---: | :---: | :---: | :--- |
-| **`Ratewall-v1.0.0-win-x64-standalone.zip`** *(Recommended)* | ~66.7 MB | **No** (bundles .NET 10 runtime) | Not included | Self-contained; add WinDivert manually later if desired |
-| **`Ratewall-v1.0.0-win-x64-standalone-with-windivert.zip`** | ~66.8 MB | **No** (bundles .NET 10 runtime) | **Included** (official unmodified `x64`) | Includes `WinDivert.dll`, `WinDivert64.sys`, and `LICENSE-WinDivert.txt` |
-| **`Ratewall-v1.0.0-win-x64.zip`** | ~0.8 MB | **Yes** ([.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)) | Not included | Lightweight download (`~1.26 MB` extracted) |
+| **`Ratewall-v1.1.0-win-x64-standalone.zip`** *(Recommended)* | ~66.7 MB | **No** (bundles .NET 10 runtime) | Not included | Self-contained; add WinDivert manually later if desired |
+| **`Ratewall-v1.1.0-win-x64-standalone-with-windivert.zip`** | ~66.8 MB | **No** (bundles .NET 10 runtime) | **Included** (official unmodified `x64`) | Includes `WinDivert.dll`, `WinDivert64.sys`, and `LICENSE-WinDivert.txt` |
+| **`Ratewall-v1.1.0-win-x64.zip`** | ~0.8 MB | **Yes** ([.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)) | Not included | Lightweight download (`~1.3 MB` extracted) |
 
 > **Code Signing & SmartScreen Notice:** `Ratewall.exe` is currently **unsigned** (`NotSigned`), so Windows SmartScreen may display a standard *"Windows protected your PC"* prompt on first run even for the clean packages. If you use the `with-windivert` archive, Microsoft Defender or HVCI may additionally warn about or block the `WinDivert64.sys` kernel driver.
 
@@ -50,7 +50,7 @@ Pre-built binaries are available on the [Releases page (`v1.0.0`)](https://githu
 - **Firewall**: IPv4 + IPv6 Rule Builder with aligned field labels/hints, **`Browse...`** executable picker, **`Protocol` dropdown** (`Any`, `Tcp`, `Udp`, `IcmpV4`, `IcmpV6`), Profiles (`Normal`, `Focus`, `Gaming`, `Strict`), interactive Ask-on-New-App queue with bounded timeout, and Read-Only OS Windows Firewall outbound block audit.
 - **Limiter & QoS**: **Editable, persistent global presets** (`Unrestricted`: `0/0`, `Focus`: `2048/512`, `Gaming`: `0/512`, `Metered Saver`: `350/128` KB/s; `0` = Unlimited) with live updates, **`Reset Recommended`**, per-app usage-vs-cap bars, and per-row `Clear` button.
 - **History & Quotas**: SQLite `v4` persistent hourly history (`24 Hours`, `7 Days`, `30 Days`, `90 Days`), optional Quota **`Auto-Block`**, and **In-Memory Rolling Quota Monitor** (dual configurable `5 min` / `100 MB` soft triggers).
-- **Settings & Desktop**: Dark/Light themes, custom app icon across `.exe`/window/tray, System Tray with clean Quit, **Windows Startup** (standard HKCU `Run` **or** optional Administrator/Elevated logon via Task Scheduler `HighestAvailable`, mutually exclusive), rotating file logs, and one-click **`Cleanup / Restore All`**.
+- **Settings & Desktop**: Dark/Light themes, custom app icon across `.exe`/window/tray, System Tray with clean Quit, **Windows Startup** (standard HKCU `Run` **or** optional Administrator/Elevated logon via Task Scheduler `HighestAvailable`, mutually exclusive) with **Start Minimized to Tray (`--minimized`)**, **GitHub Releases Auto-Updater** (silent startup check, SHA-256 verified direct HTTPS downloads, `_backup_updates` rollback, preserves WinDivert), stable executable-path hover ToolTips across `Dashboard`/`Apps`/`Connections`/`History & Quotas`, rotating file logs, and one-click **`Cleanup / Restore All`**.
 
 ---
 
@@ -109,7 +109,7 @@ dotnet publish src/Ratewall.App/Ratewall.App.csproj -c Release -r win-x64 --self
 
 ## Optional WinDivert Setup & Defender / SmartScreen Notes
 
-The **source repository** and standard release archives (`Ratewall-v1.0.0-win-x64.zip`, `Ratewall-v1.0.0-win-x64-standalone.zip`) do **not** bundle `WinDivert.dll` or `WinDivert64.sys`. Only the optional release archive `Ratewall-v1.0.0-win-x64-standalone-with-windivert.zip` redistributes the unmodified official WinDivert `2.2.2-A (x64)` binaries under **LGPL v3 / GPL v2** alongside [`LICENSE-WinDivert.txt`](LICENSE-WinDivert.txt).
+The **source repository** and standard release archives (`Ratewall-v1.1.0-win-x64.zip`, `Ratewall-v1.1.0-win-x64-standalone.zip`) do **not** bundle `WinDivert.dll` or `WinDivert64.sys`. Only the optional release archive `Ratewall-v1.1.0-win-x64-standalone-with-windivert.zip` redistributes the unmodified official WinDivert `2.2.2-A (x64)` binaries under **LGPL v3 / GPL v2** alongside [`LICENSE-WinDivert.txt`](LICENSE-WinDivert.txt).
 
 If you downloaded a package without WinDivert and want to enable `ACTIVE FILTER + SHAPER` packet-level bandwidth shaping manually:
 1. Download the official signed **WinDivert 2.2.2-A (x64)** archive from https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip (mirror: https://reqrypt.org/download/WinDivert-2.2.2-A.zip).

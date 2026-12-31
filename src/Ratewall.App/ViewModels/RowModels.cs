@@ -108,8 +108,19 @@ public sealed class AppRowViewModel : ObservableObject
     public string ProxyTooltip
     {
         get => _proxyTooltip;
-        set => SetProperty(ref _proxyTooltip, value);
+        set
+        {
+            if (SetProperty(ref _proxyTooltip, value))
+            {
+                RaisePropertyChanged(nameof(AppPathTooltip));
+            }
+        }
     }
+
+    public string AppPathTooltip =>
+        string.IsNullOrWhiteSpace(_proxyTooltip)
+            ? DisplayPath
+            : $"{DisplayPath}\n{_proxyTooltip}";
 
     public ImageSource? Icon
     {
@@ -229,24 +240,118 @@ public sealed class AppRowViewModel : ObservableObject
     }
 }
 
-public sealed record ConnectionRowViewModel(
-    LiveConnectionEntry Entry,
-    string AppLabel,
-    string ProtocolLabel,
-    string IpVersionLabel,
-    string State,
-    string LocalEndpoint,
-    string RemoteEndpoint,
-    string ReverseDnsDisplay,
-    string BytesDisplay,
-    bool IsSharedCdn,
-    string CdnProvider,
-    string CdnWarningText,
-    bool IsProxyOrVpn,
-    string VerdictBadge,
-    string GeoIpDisplay = "—",
-    string GeoIpTooltip = "",
-    long TotalBytes = -1);
+public sealed class ConnectionRowViewModel : ObservableObject
+{
+    private LiveConnectionEntry _entry;
+    private string _appLabel;
+    private string _protocolLabel;
+    private string _ipVersionLabel;
+    private string _state;
+    private string _localEndpoint;
+    private string _remoteEndpoint;
+    private string _reverseDnsDisplay;
+    private string _bytesDisplay;
+    private bool _isSharedCdn;
+    private string _cdnProvider;
+    private string _cdnWarningText;
+    private bool _isProxyOrVpn;
+    private string _verdictBadge;
+    private string _geoIpDisplay;
+    private string _geoIpTooltip;
+    private long _totalBytes;
+
+    public ConnectionRowViewModel(
+        LiveConnectionEntry Entry,
+        string AppLabel,
+        string ProtocolLabel,
+        string IpVersionLabel,
+        string State,
+        string LocalEndpoint,
+        string RemoteEndpoint,
+        string ReverseDnsDisplay,
+        string BytesDisplay,
+        bool IsSharedCdn,
+        string CdnProvider,
+        string CdnWarningText,
+        bool IsProxyOrVpn,
+        string VerdictBadge,
+        string GeoIpDisplay = "—",
+        string GeoIpTooltip = "",
+        long TotalBytes = -1)
+    {
+        _entry = Entry;
+        _appLabel = AppLabel;
+        _protocolLabel = ProtocolLabel;
+        _ipVersionLabel = IpVersionLabel;
+        _state = State;
+        _localEndpoint = LocalEndpoint;
+        _remoteEndpoint = RemoteEndpoint;
+        _reverseDnsDisplay = ReverseDnsDisplay;
+        _bytesDisplay = BytesDisplay;
+        _isSharedCdn = IsSharedCdn;
+        _cdnProvider = CdnProvider;
+        _cdnWarningText = CdnWarningText;
+        _isProxyOrVpn = IsProxyOrVpn;
+        _verdictBadge = VerdictBadge;
+        _geoIpDisplay = GeoIpDisplay;
+        _geoIpTooltip = GeoIpTooltip;
+        _totalBytes = TotalBytes;
+        RowKey = $"{Entry.Transport}|{Entry.ProcessId}|{LocalEndpoint}|{RemoteEndpoint}";
+    }
+
+    public string RowKey { get; }
+
+    public LiveConnectionEntry Entry
+    {
+        get => _entry;
+        set
+        {
+            if (SetProperty(ref _entry, value))
+            {
+                RaisePropertyChanged(nameof(AppPathTooltip));
+            }
+        }
+    }
+
+    public string AppPathTooltip => _entry.DisplayPath;
+    public string AppLabel { get => _appLabel; set => SetProperty(ref _appLabel, value); }
+    public string ProtocolLabel { get => _protocolLabel; set => SetProperty(ref _protocolLabel, value); }
+    public string IpVersionLabel { get => _ipVersionLabel; set => SetProperty(ref _ipVersionLabel, value); }
+    public string State { get => _state; set => SetProperty(ref _state, value); }
+    public string LocalEndpoint { get => _localEndpoint; set => SetProperty(ref _localEndpoint, value); }
+    public string RemoteEndpoint { get => _remoteEndpoint; set => SetProperty(ref _remoteEndpoint, value); }
+    public string ReverseDnsDisplay { get => _reverseDnsDisplay; set => SetProperty(ref _reverseDnsDisplay, value); }
+    public string BytesDisplay { get => _bytesDisplay; set => SetProperty(ref _bytesDisplay, value); }
+    public bool IsSharedCdn { get => _isSharedCdn; set => SetProperty(ref _isSharedCdn, value); }
+    public string CdnProvider { get => _cdnProvider; set => SetProperty(ref _cdnProvider, value); }
+    public string CdnWarningText { get => _cdnWarningText; set => SetProperty(ref _cdnWarningText, value); }
+    public bool IsProxyOrVpn { get => _isProxyOrVpn; set => SetProperty(ref _isProxyOrVpn, value); }
+    public string VerdictBadge { get => _verdictBadge; set => SetProperty(ref _verdictBadge, value); }
+    public string GeoIpDisplay { get => _geoIpDisplay; set => SetProperty(ref _geoIpDisplay, value); }
+    public string GeoIpTooltip { get => _geoIpTooltip; set => SetProperty(ref _geoIpTooltip, value); }
+    public long TotalBytes { get => _totalBytes; set => SetProperty(ref _totalBytes, value); }
+
+    public void ApplyFrom(ConnectionRowViewModel source)
+    {
+        Entry = source.Entry;
+        AppLabel = source.AppLabel;
+        ProtocolLabel = source.ProtocolLabel;
+        IpVersionLabel = source.IpVersionLabel;
+        State = source.State;
+        LocalEndpoint = source.LocalEndpoint;
+        RemoteEndpoint = source.RemoteEndpoint;
+        ReverseDnsDisplay = source.ReverseDnsDisplay;
+        BytesDisplay = source.BytesDisplay;
+        IsSharedCdn = source.IsSharedCdn;
+        CdnProvider = source.CdnProvider;
+        CdnWarningText = source.CdnWarningText;
+        IsProxyOrVpn = source.IsProxyOrVpn;
+        VerdictBadge = source.VerdictBadge;
+        GeoIpDisplay = source.GeoIpDisplay;
+        GeoIpTooltip = source.GeoIpTooltip;
+        TotalBytes = source.TotalBytes;
+    }
+}
 
 public sealed record FirewallRuleRowViewModel(
     FirewallRule Rule,

@@ -20,6 +20,7 @@ using Ratewall.Core.Shaping;
 using Ratewall.Core.Simulation;
 using Ratewall.Core.Storage;
 using Ratewall.Core.Storage.Models;
+using Ratewall.Core.Updates;
 using Ratewall.Platform.Windows.Adapters;
 using Ratewall.Platform.Windows.Diagnostics;
 using Ratewall.Platform.Windows.Firewall;
@@ -73,6 +74,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly RollingQuotaMonitor _rollingQuotaMonitor;
     private readonly IWindowsStartupManager _startupManager;
+    private readonly IGitHubReleaseUpdater _updater;
     private readonly OfflineGeoIpCatalog _geoIp = OfflineGeoIpCatalog.CreateWithDefaultLocalCsv();
     private readonly HostsAndDnsChangeMonitor _hostsDnsMonitor = new();
     private int _integrityTickCounter;
@@ -150,6 +152,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string _connectionsSummaryNote = "Live snapshot of currently open sockets. Closed connections, UDP/QUIC traffic, and VPN/packet headers are included in Session Total, Apps, and History.";
     private bool _startWithWindows;
     private bool _startElevatedWithWindows;
+    private bool _startMinimizedToTray;
+
+    // Auto-Update (GitHub Releases)
+    private bool _checkUpdatesOnStartup = true;
+    private bool _isCheckingUpdates;
+    private bool _isInstallingUpdate;
+    private bool _hasUpdateAvailable;
+    private string? _dismissedUpdateTag;
+    private string _updateBannerTitle = string.Empty;
+    private string _updateBannerSubtitle = string.Empty;
+    private string _updateStatusText = "Ready — click 'Check for Updates' to query GitHub Releases.";
+    private string _updateReleaseNotes = string.Empty;
+    private string _updateProgressText = string.Empty;
+    private string _updateInstallButtonText = "Update Now";
+    private UpdateCheckResult? _latestUpdateResult;
 
     // Firewall State & Editor
     private FirewallProfileKind _activeProfile = FirewallProfileKind.Normal;
@@ -218,6 +235,104 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<string> AlertSeverityFilters => s_alertSeverityFilters;
 
     public Func<IPAddress, string?, CdnBlockRisk, bool>? ConfirmBlockIpCallback { get; set; }
+    public Action? RequestRestartForUpdateCallback { get; set; }
+
+    public bool CheckUpdatesOnStartup
+    {
+        get => _checkUpdatesOnStartup;
+        set
+        {
+            if (SetProperty(ref _checkUpdatesOnStartup, value))
+            {
+                PersistSetting("check_updates_on_startup", value);
+            }
+        }
+    }
+
+    public string CurrentVersionText => $"v{_updater.CurrentVersion}";
+    public bool IsCheckingUpdates
+    {
+        get => _isCheckingUpdates;
+        private set
+        {
+            if (SetProperty(ref _isCheckingUpdates, value))
+            {
+                RaisePropertyChanged(nameof(CanInstallUpdate));
+            }
+        }
+    }
+
+    public bool IsInstallingUpdate
+    {
+        get => _isInstallingUpdate;
+        private set
+        {
+            if (SetProperty(ref _isInstallingUpdate, value))
+            {
+                RaisePropertyChanged(nameof(CanInstallUpdate));
+            }
+        }
+    }
+
+    public bool HasUpdateAvailable
+    {
+        get => _hasUpdateAvailable;
+        private set
+        {
+            if (SetProperty(ref _hasUpdateAvailable, value))
+            {
+                RaisePropertyChanged(nameof(ShowUpdateBanner));
+                RaisePropertyChanged(nameof(CanInstallUpdate));
+            }
+        }
+    }
+
+    public bool ShowUpdateBanner =>
+        _hasUpdateAvailable &&
+        !string.IsNullOrWhiteSpace(_latestUpdateResult?.TagName) &&
+        !string.Equals(_dismissedUpdateTag, _latestUpdateResult.TagName, StringComparison.OrdinalIgnoreCase);
+
+    public string UpdateBannerTitle { get => _updateBannerTitle; private set => SetProperty(ref _updateBannerTitle, value); }
+    public string UpdateBannerSubtitle { get => _updateBannerSubtitle; private set => SetProperty(ref _updateBannerSubtitle, value); }
+    public string UpdateStatusText { get => _updateStatusText; private set => SetProperty(ref _updateStatusText, value); }
+
+    public string UpdateReleaseNotes
+    {
+        get => _updateReleaseNotes;
+        private set
+        {
+            if (SetProperty(ref _updateReleaseNotes, value))
+            {
+                RaisePropertyChanged(nameof(HasUpdateReleaseNotes));
+            }
+        }
+    }
+
+    public bool HasUpdateReleaseNotes => !string.IsNullOrWhiteSpace(_updateReleaseNotes);
+
+    public string UpdateProgressText
+    {
+        get => _updateProgressText;
+        private set
+        {
+            if (SetProperty(ref _updateProgressText, value))
+            {
+                RaisePropertyChanged(nameof(HasUpdateProgress));
+            }
+        }
+    }
+
+    public bool HasUpdateProgress => !string.IsNullOrWhiteSpace(_updateProgressText);
+    public string UpdateInstallButtonText { get => _updateInstallButtonText; private set => SetProperty(ref _updateInstallButtonText, value); }
+    public bool CanInstallUpdate => _hasUpdateAvailable && !string.IsNullOrWhiteSpace(_latestUpdateResult?.DownloadUrl) && !_isInstallingUpdate && !_isCheckingUpdates;
+    public UpdateCheckResult? LatestUpdateResult => _latestUpdateResult;
+
+    public RelayCommand CheckForUpdatesCommand { get; }
+    public RelayCommand InstallUpdateCommand { get; }
+    public RelayCommand DismissUpdateBannerCommand { get; }
+    public RelayCommand OpenReleasePageCommand { get; }
+    public RelayCommand OpenUpdateDetailsCommand { get; }
+
     public Func<EngineOperatingMode, bool>? ConfirmActiveModeCallback { get; set; }
     public Func<string, string, string?>? SaveExportPathCallback { get; set; }
     public Action<string>? StatusMessageCallback { get; set; }
@@ -400,7 +515,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
 
             var exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Ratewall.exe");
-            if (!_startupManager.TrySetEnabled(value, exePath, out var error))
+            if (!_startupManager.TrySetEnabled(value, exePath, out var error, _startMinimizedToTray))
             {
                 _logger.Warn("Startup", $"Failed to set Start with Windows={value}: {error}");
                 StatusToast = $"Could not update Start with Windows: {error}";
@@ -419,7 +534,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 }
             }
 
-            _logger.Info("Startup", $"Start with Windows set to {value} (HKCU Run).");
+            _logger.Info("Startup", $"Start with Windows set to {value} (HKCU Run, minimized={_startMinimizedToTray}).");
             AddAlert(
                 value
                     ? "Enabled 'Start with Windows' (launches safely in MONITORING ONLY on sign-in)."
@@ -443,7 +558,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
 
             var exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Ratewall.exe");
-            if (!_startupManager.TrySetElevatedTaskEnabled(value, exePath, _isElevatedFunc(), out var error))
+            if (!_startupManager.TrySetElevatedTaskEnabled(value, exePath, _isElevatedFunc(), out var error, _startMinimizedToTray))
             {
                 _logger.Warn("Startup", $"Failed to set StartElevatedWithWindows={value}: {error}");
                 StatusToast = $"Could not update Elevated Startup: {error}";
@@ -464,7 +579,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 }
             }
 
-            _logger.Info("Startup", $"StartElevatedWithWindows set to {value} (Task Scheduler '{RegistryWindowsStartupManager.ElevatedTaskName}').");
+            _logger.Info("Startup", $"StartElevatedWithWindows set to {value} (Task Scheduler '{RegistryWindowsStartupManager.ElevatedTaskName}', minimized={_startMinimizedToTray}).");
             AddAlert(
                 value
                     ? "Enabled 'Start Elevated with Windows' via Task Scheduler (launches as Admin in safe MONITORING ONLY without UAC prompt)."
@@ -474,6 +589,56 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             StatusToast = value
                 ? "Enabled 'Start Elevated with Windows' via Task Scheduler (launches as Admin in safe MONITORING ONLY without UAC prompt)."
                 : "Disabled 'Start Elevated with Windows' (removed Task Scheduler task).";
+        }
+    }
+
+    public bool StartMinimizedToTray
+    {
+        get => _startMinimizedToTray;
+        set
+        {
+            if (!SetProperty(ref _startMinimizedToTray, value))
+            {
+                return;
+            }
+
+            PersistSetting("start_minimized_to_tray", value);
+            var exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Ratewall.exe");
+            var needsAdminNote = false;
+
+            if (_startWithWindows)
+            {
+                if (!_startupManager.TrySetEnabled(true, exePath, out var runError, value))
+                {
+                    _logger.Warn("Startup", $"Failed to update HKCU Run minimized flag={value}: {runError}");
+                    StatusToast = $"Saved preference, but could not update Start with Windows entry: {runError}";
+                    return;
+                }
+            }
+
+            if (_startElevatedWithWindows)
+            {
+                if (_isElevatedFunc())
+                {
+                    if (!_startupManager.TrySetElevatedTaskEnabled(true, exePath, isElevated: true, out var taskError, value))
+                    {
+                        _logger.Warn("Startup", $"Failed to update Task Scheduler minimized flag={value}: {taskError}");
+                        StatusToast = $"Saved preference, but could not update Elevated Startup task: {taskError}";
+                        return;
+                    }
+                }
+                else
+                {
+                    needsAdminNote = true;
+                }
+            }
+
+            _logger.Info("Startup", $"StartMinimizedToTray set to {value}.");
+            StatusToast = needsAdminNote
+                ? "Saved 'Start Minimized to Tray' preference. Run as Administrator once to update the Task Scheduler startup entry."
+                : value
+                    ? "Windows Startup will launch Ratewall minimized in the System Tray (--minimized)."
+                    : "Windows Startup will open the main Ratewall window normally.";
         }
     }
 
@@ -568,6 +733,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     public bool IsAppsPointerOver { get; set; }
+    public bool IsConnectionsPointerOver { get; set; }
+    public bool IsDashboardAppsPointerOver { get; set; }
 
     public long CustomSpeedKbPerSec
     {
@@ -629,7 +796,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _connectionsSearchText, value) && _latestSnapshot is not null)
             {
-                RefreshConnections(_latestSnapshot);
+                RefreshConnections(_latestSnapshot, forceReorder: true);
             }
         }
     }
@@ -641,7 +808,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _selectedProtocolFilter, value) && _latestSnapshot is not null)
             {
-                RefreshConnections(_latestSnapshot);
+                RefreshConnections(_latestSnapshot, forceReorder: true);
             }
         }
     }
@@ -653,7 +820,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _selectedStateFilter, value) && _latestSnapshot is not null)
             {
-                RefreshConnections(_latestSnapshot);
+                RefreshConnections(_latestSnapshot, forceReorder: true);
             }
         }
     }
@@ -669,7 +836,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 PersistSetting("connections_sort_mode", effective);
                 if (_latestSnapshot is not null)
                 {
-                    RefreshConnections(_latestSnapshot);
+                    RefreshConnections(_latestSnapshot, forceReorder: true);
                 }
             }
         }
@@ -1148,7 +1315,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         TimeSpan? comResyncDebounce = null,
         bool enableMonitorIcons = true,
         TimeProvider? timeProvider = null,
-        IWindowsStartupManager? startupManager = null)
+        IWindowsStartupManager? startupManager = null,
+        IGitHubReleaseUpdater? updater = null)
     {
         _dispatcher = dispatcher;
         _logger = logger;
@@ -1156,6 +1324,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _watchdog = watchdog;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _startupManager = startupManager ?? new RegistryWindowsStartupManager();
+        _updater = updater ?? new GitHubReleaseUpdater(logger: _logger);
         _rollingQuotaMonitor = new RollingQuotaMonitor(
             _timeProvider,
             TimeSpan.FromMinutes(_quotaSoftCheckIntervalMinutes),
@@ -1232,6 +1401,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ScanHostsAndDnsCommand = new RelayCommand(ScanHostsAndDnsNow);
         ClearAlertTimelineCommand = new RelayCommand(ClearAlertTimeline);
         ExportDataCommand = new RelayCommand(ExportData);
+        CheckForUpdatesCommand = new RelayCommand(() => _ = CheckForUpdatesAsync(silent: false));
+        InstallUpdateCommand = new RelayCommand(() => _ = InstallAvailableUpdateAsync());
+        DismissUpdateBannerCommand = new RelayCommand(DismissUpdateBanner);
+        OpenReleasePageCommand = new RelayCommand(OpenReleasePage);
+        OpenUpdateDetailsCommand = new RelayCommand(() => SelectedPage = NavPage.Settings);
 
         InitializeLimiterPresets();
         LoadPersistedState();
@@ -1241,7 +1415,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         RefreshRecentLogs();
         _hasDatabaseRecoveryWarning = _store.RecoveredFromCorruption;
 
-        AddAlert($"Ratewall v1.0.0 initialized in safe '{ModeBadgeText}' mode.", AlertSeverity.Info, AlertCategory.System);
+        AddAlert($"Ratewall {CurrentVersionText} initialized in safe '{ModeBadgeText}' mode.", AlertSeverity.Info, AlertCategory.System);
     }
 
     public void NotifyDatabaseRecoveryIfNeeded()
@@ -1534,14 +1708,78 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SessionUploadText = HistoryBarChartControl.FormatBytes((long)Math.Min(long.MaxValue, sessTx));
     }
 
-    private void RefreshTopAppsPreview(NetworkMonitorSnapshot snapshot)
+    public void RefreshTopAppsPreview(NetworkMonitorSnapshot snapshot, bool forceReorder = false)
     {
-        var top = snapshot.ObservedApps.Take(6).ToArray();
-        TopActiveAppsPreview.Clear();
         var shaperMap = GetShaperTelemetryMap();
-        foreach (var app in top)
+        var desired = snapshot.ObservedApps
+            .Take(6)
+            .Select(app => BuildAppRow(app, _policiesCache, shaperMap))
+            .ToArray();
+
+        // Keep row objects alive so hover ToolTips never vanish on 1s ticks.
+        if (IsDashboardAppsPointerOver && !forceReorder && TopActiveAppsPreview.Count > 0)
         {
-            TopActiveAppsPreview.Add(BuildAppRow(app, _policiesCache, shaperMap));
+            var desiredByKey = new Dictionary<string, AppRowViewModel>(desired.Length, StringComparer.Ordinal);
+            foreach (var d in desired)
+            {
+                desiredByKey[d.RowKey] = d;
+            }
+
+            var existingKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var existing in TopActiveAppsPreview)
+            {
+                existingKeys.Add(existing.RowKey);
+                if (desiredByKey.TryGetValue(existing.RowKey, out var updated))
+                {
+                    existing.ApplyFrom(updated);
+                }
+            }
+
+            foreach (var d in desired)
+            {
+                if (!existingKeys.Contains(d.RowKey))
+                {
+                    TopActiveAppsPreview.Add(d);
+                }
+            }
+
+            return;
+        }
+
+        var desiredKeySet = new HashSet<string>(desired.Select(d => d.RowKey), StringComparer.Ordinal);
+        for (var i = TopActiveAppsPreview.Count - 1; i >= 0; i--)
+        {
+            if (!desiredKeySet.Contains(TopActiveAppsPreview[i].RowKey))
+            {
+                TopActiveAppsPreview.RemoveAt(i);
+            }
+        }
+
+        for (var i = 0; i < desired.Length; i++)
+        {
+            var target = desired[i];
+            var existingIdx = -1;
+            for (var j = i; j < TopActiveAppsPreview.Count; j++)
+            {
+                if (string.Equals(TopActiveAppsPreview[j].RowKey, target.RowKey, StringComparison.Ordinal))
+                {
+                    existingIdx = j;
+                    break;
+                }
+            }
+
+            if (existingIdx >= 0)
+            {
+                TopActiveAppsPreview[existingIdx].ApplyFrom(target);
+                if (existingIdx != i)
+                {
+                    TopActiveAppsPreview.Move(existingIdx, i);
+                }
+            }
+            else
+            {
+                TopActiveAppsPreview.Insert(i, target);
+            }
         }
     }
 
@@ -1926,7 +2164,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         };
     }
 
-    public void RefreshConnections(NetworkMonitorSnapshot snapshot)
+    public void RefreshConnections(NetworkMonitorSnapshot snapshot, bool forceReorder = false)
     {
         var filter = _connectionsSearchText.Trim();
         var proto = _selectedProtocolFilter;
@@ -2033,10 +2271,70 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             })
             .ToArray();
 
-        Connections.Clear();
-        foreach (var r in rows)
+        // Reconcile Connections in-place so DataGridRow/TextBlock elements (and active hover ToolTips) stay alive across 1s ticks.
+        if (IsConnectionsPointerOver && !forceReorder && Connections.Count > 0)
         {
-            Connections.Add(r);
+            var desiredByKey = new Dictionary<string, ConnectionRowViewModel>(rows.Length, StringComparer.Ordinal);
+            foreach (var r in rows)
+            {
+                desiredByKey[r.RowKey] = r;
+            }
+
+            var existingKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var existing in Connections)
+            {
+                existingKeys.Add(existing.RowKey);
+                if (desiredByKey.TryGetValue(existing.RowKey, out var updated))
+                {
+                    existing.ApplyFrom(updated);
+                }
+            }
+
+            foreach (var r in rows)
+            {
+                if (!existingKeys.Contains(r.RowKey))
+                {
+                    Connections.Add(r);
+                }
+            }
+        }
+        else
+        {
+            var desiredKeySet = new HashSet<string>(rows.Select(r => r.RowKey), StringComparer.Ordinal);
+            for (var i = Connections.Count - 1; i >= 0; i--)
+            {
+                if (!desiredKeySet.Contains(Connections[i].RowKey))
+                {
+                    Connections.RemoveAt(i);
+                }
+            }
+
+            for (var i = 0; i < rows.Length; i++)
+            {
+                var target = rows[i];
+                var existingIdx = -1;
+                for (var j = i; j < Connections.Count; j++)
+                {
+                    if (string.Equals(Connections[j].RowKey, target.RowKey, StringComparison.Ordinal))
+                    {
+                        existingIdx = j;
+                        break;
+                    }
+                }
+
+                if (existingIdx >= 0)
+                {
+                    Connections[existingIdx].ApplyFrom(target);
+                    if (existingIdx != i)
+                    {
+                        Connections.Move(existingIdx, i);
+                    }
+                }
+                else
+                {
+                    Connections.Insert(i, target);
+                }
+            }
         }
 
         var shownCount = rows.Length;
@@ -3757,6 +4055,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _connectionsSortMode = s_connectionSortModes.Contains(savedConnSort) ? savedConnSort : "Traffic (Total)";
         _startWithWindows = _startupManager.IsEnabled();
         _startElevatedWithWindows = _startupManager.IsElevatedTaskEnabled();
+        _startMinimizedToTray = ReadSetting("start_minimized_to_tray", false);
+        _checkUpdatesOnStartup = ReadSetting("check_updates_on_startup", true);
 
         var profileStr = ReadSetting("active_profile", "Normal");
         if (Enum.TryParse<FirewallProfileKind>(profileStr, out var pf))
@@ -3790,6 +4090,199 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         catch
         {
             return fallback;
+        }
+    }
+
+    public async Task<UpdateCheckResult?> CheckForUpdatesAsync(bool silent = false)
+    {
+        if (_disposed || _isCheckingUpdates)
+        {
+            return _latestUpdateResult;
+        }
+
+        _uiPost(() =>
+        {
+            IsCheckingUpdates = true;
+            if (!silent)
+            {
+                UpdateStatusText = "Checking GitHub Releases for updates...";
+                UpdateProgressText = string.Empty;
+            }
+        });
+
+        try
+        {
+            var result = await _updater.CheckForUpdateAsync(AppContext.BaseDirectory, _cts.Token).ConfigureAwait(false);
+            if (_disposed)
+            {
+                return result;
+            }
+
+            _uiPost(() =>
+            {
+                _latestUpdateResult = result;
+                RaisePropertyChanged(nameof(LatestUpdateResult));
+
+                if (!result.Success)
+                {
+                    if (!silent)
+                    {
+                        UpdateStatusText = result.Message;
+                        StatusToast = result.Message;
+                    }
+
+                    return;
+                }
+
+                if (result.HasUpdate)
+                {
+                    HasUpdateAvailable = true;
+                    UpdateBannerTitle = $"New Version Available: v{result.LatestVersion}";
+                    var flavorLabel = result.DetectedFlavor == RatewallInstallFlavor.Standalone ? "Standalone" : "Framework-Dependent";
+                    UpdateBannerSubtitle = $"Ratewall v{result.LatestVersion} is ready to install (Current: v{result.CurrentVersion} · {flavorLabel}).";
+                    UpdateInstallButtonText = $"Update to v{result.LatestVersion}";
+                    UpdateReleaseNotes = result.ReleaseNotes;
+                    UpdateStatusText = result.Message;
+                    RaisePropertyChanged(nameof(ShowUpdateBanner));
+                    RaisePropertyChanged(nameof(CanInstallUpdate));
+
+                    AddAlert(
+                        $"Update available: Ratewall v{result.LatestVersion} (current v{result.CurrentVersion}).",
+                        AlertSeverity.Info,
+                        AlertCategory.System);
+                    if (!silent)
+                    {
+                        StatusToast = result.Message;
+                    }
+                }
+                else
+                {
+                    HasUpdateAvailable = false;
+                    UpdateReleaseNotes = string.Empty;
+                    UpdateStatusText = result.Message;
+                    RaisePropertyChanged(nameof(ShowUpdateBanner));
+                    RaisePropertyChanged(nameof(CanInstallUpdate));
+                    if (!silent)
+                    {
+                        StatusToast = result.Message;
+                    }
+                }
+            });
+
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _uiPost(() => IsCheckingUpdates = false);
+            }
+        }
+    }
+
+    public async Task<bool> InstallAvailableUpdateAsync()
+    {
+        if (_disposed || _isInstallingUpdate)
+        {
+            return false;
+        }
+
+        if (_latestUpdateResult is null || !_latestUpdateResult.HasUpdate || string.IsNullOrWhiteSpace(_latestUpdateResult.DownloadUrl))
+        {
+            var checkedResult = await CheckForUpdatesAsync(silent: false).ConfigureAwait(false);
+            if (checkedResult is null || !checkedResult.HasUpdate || string.IsNullOrWhiteSpace(checkedResult.DownloadUrl))
+            {
+                return false;
+            }
+        }
+
+        var target = _latestUpdateResult!;
+        _uiPost(() =>
+        {
+            IsInstallingUpdate = true;
+            UpdateProgressText = "Preparing update...";
+            UpdateStatusText = $"Downloading and verifying v{target.LatestVersion}...";
+        });
+
+        try
+        {
+            var progress = new Progress<string>(msg => _uiPost(() => UpdateProgressText = msg));
+            var prepared = await _updater.DownloadAndStageUpdateAsync(
+                target,
+                AppContext.BaseDirectory,
+                Environment.ProcessId,
+                progress,
+                _cts.Token).ConfigureAwait(false);
+
+            if (!prepared.Success)
+            {
+                _uiPost(() =>
+                {
+                    UpdateProgressText = string.Empty;
+                    UpdateStatusText = prepared.Message;
+                    StatusToast = prepared.Message;
+                });
+                return false;
+            }
+
+            if (!_updater.TryLaunchApplyScript(prepared, out var launchError))
+            {
+                var err = $"Update staged, but could not launch installer: {launchError}";
+                _uiPost(() =>
+                {
+                    UpdateProgressText = string.Empty;
+                    UpdateStatusText = err;
+                    StatusToast = err;
+                });
+                return false;
+            }
+
+            _uiPost(() =>
+            {
+                UpdateProgressText = prepared.Message;
+                UpdateStatusText = prepared.Message;
+                StatusToast = prepared.Message;
+                AddAlert($"Applying Ratewall update v{target.LatestVersion}; restarting automatically.", AlertSeverity.Info, AlertCategory.System);
+            });
+
+            RequestRestartForUpdateCallback?.Invoke();
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _uiPost(() => IsInstallingUpdate = false);
+            }
+        }
+    }
+
+    private void DismissUpdateBanner()
+    {
+        _dismissedUpdateTag = _latestUpdateResult?.TagName;
+        RaisePropertyChanged(nameof(ShowUpdateBanner));
+    }
+
+    private void OpenReleasePage()
+    {
+        var targetUrl = GitHubReleaseUpdater.ResolveSafeReleasesPageUrl(_latestUpdateResult?.HtmlUrl);
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(targetUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("Updater", $"Could not open releases page: {ex.Message}");
+            StatusToast = $"Could not open browser: {ex.Message}";
         }
     }
 
@@ -3847,5 +4340,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         LeaveActiveModes(removeComRules: _removeFirewallRulesOnExit);
         _monitor.Dispose();
+        if (_updater is IDisposable disposableUpdater)
+        {
+            disposableUpdater.Dispose();
+        }
     }
 }

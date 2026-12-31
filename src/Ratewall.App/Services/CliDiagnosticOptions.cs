@@ -9,13 +9,15 @@ public sealed record CliDiagnosticOptions(
     bool WinDivertSelfTest,
     bool ControlledLiveTest,
     bool Phase5SelfTest,
-    bool FullLiveTest)
+    bool FullLiveTest,
+    bool StartMinimized = false)
 {
     public const string FlagSmokeTest = "--smoke-test";
     public const string FlagWinDivertSelfTest = "--windivert-selftest";
     public const string FlagControlledLiveTest = "--controlled-live-test";
     public const string FlagPhase5SelfTest = "--phase5-selftest";
     public const string FlagFullLiveTest = "--full-live-test";
+    public const string FlagMinimized = "--minimized";
 
     public static readonly IReadOnlyList<string> AllFlags =
     [
@@ -36,6 +38,7 @@ public sealed record CliDiagnosticOptions(
         var controlledLiveTest = false;
         var phase5SelfTest = false;
         var fullLiveTest = false;
+        var startMinimized = false;
 
         if (args is not null)
         {
@@ -61,6 +64,10 @@ public sealed record CliDiagnosticOptions(
                 {
                     fullLiveTest = true;
                 }
+                else if (string.Equals(arg, FlagMinimized, StringComparison.OrdinalIgnoreCase))
+                {
+                    startMinimized = true;
+                }
             }
         }
 
@@ -69,6 +76,7 @@ public sealed record CliDiagnosticOptions(
             WinDivertSelfTest: winDivertSelfTest,
             ControlledLiveTest: controlledLiveTest,
             Phase5SelfTest: phase5SelfTest,
-            FullLiveTest: fullLiveTest);
+            FullLiveTest: fullLiveTest,
+            StartMinimized: startMinimized);
     }
 }

@@ -9,7 +9,7 @@
     <ApplicationIcon>Assets\Ratewall.ico</ApplicationIcon>
     <AssemblyName>Ratewall</AssemblyName>
     <RootNamespace>Ratewall.App</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

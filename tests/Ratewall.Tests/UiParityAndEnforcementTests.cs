@@ -648,15 +648,18 @@ public sealed class UiParityAndEnforcementTests
         public bool ElevatedTaskEnabled { get; set; }
         public bool ShouldFail { get; set; }
         public string? LastPath { get; private set; }
+        public bool LastStartMinimized { get; private set; }
+        public bool LastElevatedStartMinimized { get; private set; }
         public int Calls { get; private set; }
         public int ElevatedCalls { get; private set; }
 
         public bool IsEnabled() => Enabled;
 
-        public bool TrySetEnabled(bool enabled, string executablePath, out string? errorMessage)
+        public bool TrySetEnabled(bool enabled, string executablePath, out string? errorMessage, bool startMinimized = false)
         {
             Calls++;
             LastPath = executablePath;
+            LastStartMinimized = startMinimized;
             if (ShouldFail)
             {
                 errorMessage = "Simulated registry access denied.";
@@ -670,10 +673,11 @@ public sealed class UiParityAndEnforcementTests
 
         public bool IsElevatedTaskEnabled() => ElevatedTaskEnabled;
 
-        public bool TrySetElevatedTaskEnabled(bool enabled, string executablePath, bool isElevated, out string? errorMessage)
+        public bool TrySetElevatedTaskEnabled(bool enabled, string executablePath, bool isElevated, out string? errorMessage, bool startMinimized = false)
         {
             ElevatedCalls++;
             LastPath = executablePath;
+            LastElevatedStartMinimized = startMinimized;
             if (!isElevated)
             {
                 errorMessage = "Elevated startup requires running Ratewall as Administrator.";
@@ -1275,12 +1279,181 @@ public sealed class UiParityAndEnforcementTests
 
         var csproj = File.ReadAllText(Path.Combine(repoRoot, "src", "Ratewall.App", "Ratewall.App.csproj"));
         Assert.Contains("<ApplicationIcon>Assets\\Ratewall.ico</ApplicationIcon>", csproj, StringComparison.Ordinal);
-        Assert.Contains("<Version>1.0.0</Version>", csproj, StringComparison.Ordinal);
+        Assert.Contains("<Version>1.1.0</Version>", csproj, StringComparison.Ordinal);
 
         Assert.NotNull(Ratewall.App.Services.BrandIconGenerator.CreateWindowIcon());
         using var trayIcon = Ratewall.App.Services.BrandIconGenerator.CreateTrayIcon(32);
         Assert.NotNull(trayIcon);
         Assert.True(trayIcon.Width > 0 && trayIcon.Height > 0);
+    }
+
+    [Fact]
+    public void ConnectionsAndDashboardGrids_ReconcileInPlaceAndFreezeOrderOnHoverForStableTooltips()
+    {
+        var tempDb = Path.Combine(Path.GetTempPath(), $"rw_tooltipstab_{Guid.NewGuid():N}.db");
+        var tempLog = Path.Combine(Path.GetTempPath(), $"rw_tooltipstab_{Guid.NewGuid():N}.log");
+        try
+        {
+            using var store = new SqliteTrafficStore(tempDb);
+            using var logger = new RotatingFileLogger(tempLog);
+            using var vm = new MainViewModel(
+                Dispatcher.CurrentDispatcher, logger, store, new FailOpenWatchdog(_ => { }),
+                isElevatedOverride: () => true, uiPostOverride: a => a(),
+                enableMonitorIcons: false);
+
+            var now = DateTimeOffset.UtcNow;
+            var noProxy = ProxyVpnAwareness.AssessProcess(null);
+            var noCdn = CdnWarningCatalog.AssessIpBlockRisk(IPAddress.Parse("142.250.27.188"), null);
+
+            const string chromePath = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+            const string lsPath = @"C:\Program Files\IDE\resources\bin\language_server.exe";
+
+            var c1 = new LiveConnectionEntry(
+                "TCP", "TLS", false, 1001, "chrome.exe", chromePath, chromePath,
+                ProcessAccessStatus.FullAccess,
+                IPAddress.Parse("192.168.1.5"), 51234,
+                IPAddress.Parse("142.250.27.188"), 443,
+                "ESTABLISHED", null, 1024, 256, noCdn, noProxy);
+
+            var c2 = new LiveConnectionEntry(
+                "TCP", "TLS", false, 2002, "language_server.exe", lsPath, lsPath,
+                ProcessAccessStatus.FullAccess,
+                IPAddress.Parse("192.168.1.5"), 51235,
+                IPAddress.Parse("142.250.27.188"), 443,
+                "ESTABLISHED", null, 512, 128, noCdn, noProxy);
+
+            var app1 = new ObservedAppSnapshot(1001, "chrome.exe", chromePath, chromePath, ProcessAccessStatus.FullAccess, 2, 2, 1024, 256, "↓ 1 KB/s ↑ 256 B/s", noProxy, null);
+            var app2 = new ObservedAppSnapshot(2002, "language_server.exe", lsPath, lsPath, ProcessAccessStatus.FullAccess, 1, 1, 512, 128, "↓ 512 B/s ↑ 128 B/s", noProxy, null);
+
+            vm.RefreshConnections(BuildTestSnapshot(now, true, [app1, app2], [c1, c2], 2048, 512));
+            vm.RefreshTopAppsPreview(BuildTestSnapshot(now, true, [app1, app2], [c1, c2], 2048, 512));
+
+            var initialConn0 = vm.Connections[0];
+            var initialConn1 = vm.Connections[1];
+            var initialTopApp0 = vm.TopActiveAppsPreview[0];
+
+            Assert.Equal("chrome.exe (1001)", initialConn0.AppLabel);
+            Assert.Equal(chromePath, initialConn0.AppPathTooltip);
+            Assert.Equal(chromePath, initialTopApp0.AppPathTooltip);
+
+            // Simulate pointer hovering over both grids while traffic flips so c2 becomes heavier than c1
+            vm.IsConnectionsPointerOver = true;
+            vm.IsDashboardAppsPointerOver = true;
+            var c1Updated = c1 with { BytesReceived = 2048, BytesSent = 512 };
+            var c2Heavier = c2 with { BytesReceived = 10_000_000, BytesSent = 100_000 };
+            var app1Updated = app1 with { DownloadBytesPerSec = 4096 };
+            vm.RefreshConnections(BuildTestSnapshot(now.AddSeconds(1), true, [app2, app1Updated], [c1Updated, c2Heavier], 12_000_000, 101_000));
+            vm.RefreshTopAppsPreview(BuildTestSnapshot(now.AddSeconds(1), true, [app2, app1Updated], [c1Updated, c2Heavier], 12_000_000, 101_000));
+
+            // Row instances MUST be preserved in-place and order frozen while hovered so ToolTips never vanish
+            Assert.Same(initialConn0, vm.Connections[0]);
+            Assert.Same(initialConn1, vm.Connections[1]);
+            Assert.Equal(2560L, vm.Connections[0].TotalBytes);
+            Assert.Equal(10_100_000L, vm.Connections[1].TotalBytes);
+            Assert.Same(initialTopApp0, vm.TopActiveAppsPreview[0]);
+            Assert.Contains("4 KB/s", vm.TopActiveAppsPreview[0].LiveSpeedText, StringComparison.Ordinal);
+
+            // Unhovering allows reordering cleanly while still keeping the exact same row object instances
+            vm.IsConnectionsPointerOver = false;
+            vm.RefreshConnections(BuildTestSnapshot(now.AddSeconds(2), true, [app2, app1Updated], [c1Updated, c2Heavier], 12_000_000, 101_000));
+            Assert.Same(initialConn1, vm.Connections[0]);
+            Assert.Same(initialConn0, vm.Connections[1]);
+
+            var repoRoot = FindRepoRoot();
+            var xaml = File.ReadAllText(Path.Combine(repoRoot, "src", "Ratewall.App", "MainWindow.xaml"));
+            Assert.Contains("OnDashboardAppsGridMouseEnter", xaml, StringComparison.Ordinal);
+            Assert.Contains("OnConnectionsGridMouseEnter", xaml, StringComparison.Ordinal);
+            Assert.Contains("ToolTip=\"{Binding AppPathTooltip}\"", xaml, StringComparison.Ordinal);
+            Assert.Contains("ToolTip=\"{Binding AppPath}\"", xaml, StringComparison.Ordinal);
+            Assert.Contains("ToolTipService.InitialShowDelay=\"200\"", xaml, StringComparison.Ordinal);
+
+            var controls = File.ReadAllText(Path.Combine(repoRoot, "src", "Ratewall.App", "Themes", "Controls.xaml"));
+            Assert.Contains("TargetType=\"ToolTip\"", controls, StringComparison.Ordinal);
+        }
+        finally
+        {
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+            {
+                try { if (File.Exists(tempDb + suffix)) File.Delete(tempDb + suffix); } catch { }
+            }
+
+            try { if (File.Exists(tempLog)) File.Delete(tempLog); } catch { }
+        }
+    }
+
+    [Fact]
+    public void StartMinimizedToTray_ParsesFlagUpdatesStartupEntriesPersistsAndBuildsTaskArguments()
+    {
+        // --minimized is a normal single-instance launch, NOT a diagnostic flag
+        var minOpts = Ratewall.App.Services.CliDiagnosticOptions.Parse(["--minimized"]);
+        Assert.True(minOpts.StartMinimized);
+        Assert.False(minOpts.IsAnyDiagnosticRun);
+
+        var smokeOpts = Ratewall.App.Services.CliDiagnosticOptions.Parse(["--smoke-test"]);
+        Assert.False(smokeOpts.StartMinimized);
+        Assert.True(smokeOpts.IsAnyDiagnosticRun);
+
+        // Task Scheduler XML omits <Arguments> when null and includes escaped <Arguments> when set
+        var xmlNormal = RegistryWindowsStartupManager.BuildElevatedTaskXml(@"C:\Tools\Ratewall.exe", @"PC\User");
+        Assert.DoesNotContain("<Arguments>", xmlNormal, StringComparison.Ordinal);
+        var xmlMin = RegistryWindowsStartupManager.BuildElevatedTaskXml(@"C:\Tools\Ratewall.exe", @"PC\User", RegistryWindowsStartupManager.MinimizedArgument);
+        Assert.Contains("<Arguments>--minimized</Arguments>", xmlMin, StringComparison.Ordinal);
+        Assert.NotNull(System.Xml.Linq.XDocument.Parse(xmlMin).Root);
+
+        var tempDb = Path.Combine(Path.GetTempPath(), $"rw_startmin_{Guid.NewGuid():N}.db");
+        var tempLog = Path.Combine(Path.GetTempPath(), $"rw_startmin_{Guid.NewGuid():N}.log");
+        try
+        {
+            var fake = new FakeStartupManager();
+            using (var store = new SqliteTrafficStore(tempDb))
+            using (var logger = new RotatingFileLogger(tempLog))
+            using (var vm = new MainViewModel(
+                Dispatcher.CurrentDispatcher, logger, store, new FailOpenWatchdog(_ => { }),
+                isElevatedOverride: () => true, uiPostOverride: a => a(),
+                enableMonitorIcons: false, startupManager: fake))
+            {
+                Assert.False(vm.StartMinimizedToTray);
+                vm.StartWithWindows = true;
+                Assert.False(fake.LastStartMinimized);
+
+                // Toggling StartMinimizedToTray immediately updates active HKCU Run entry
+                vm.StartMinimizedToTray = true;
+                Assert.True(fake.LastStartMinimized);
+                Assert.Equal(2, fake.Calls);
+
+                // Enabling Elevated Startup forwards startMinimized=true
+                vm.StartElevatedWithWindows = true;
+                Assert.True(fake.LastElevatedStartMinimized);
+
+                // Toggling off while Elevated Startup is active updates Task Scheduler immediately
+                vm.StartMinimizedToTray = false;
+                Assert.False(fake.LastElevatedStartMinimized);
+                vm.StartMinimizedToTray = true;
+                Assert.True(fake.LastElevatedStartMinimized);
+            }
+
+            // Preference persists across restarts
+            using (var store2 = new SqliteTrafficStore(tempDb))
+            using (var logger2 = new RotatingFileLogger(tempLog))
+            using (var vm2 = new MainViewModel(
+                Dispatcher.CurrentDispatcher, logger2, store2, new FailOpenWatchdog(_ => { }),
+                isElevatedOverride: () => false, uiPostOverride: a => a(),
+                enableMonitorIcons: false, startupManager: new FakeStartupManager { ElevatedTaskEnabled = true }))
+            {
+                Assert.True(vm2.StartMinimizedToTray);
+                vm2.StartMinimizedToTray = false;
+                Assert.Contains("Run as Administrator", vm2.StatusToast, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+            {
+                try { if (File.Exists(tempDb + suffix)) File.Delete(tempDb + suffix); } catch { }
+            }
+
+            try { if (File.Exists(tempLog)) File.Delete(tempLog); } catch { }
+        }
     }
 
     private static NetworkMonitorSnapshot BuildTestSnapshot(
